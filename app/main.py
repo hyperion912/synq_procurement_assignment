@@ -5,11 +5,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from psycopg_pool import PoolTimeout
 
+from app.auth import load_identities
 from app.database import create_pool
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.identities = load_identities()
+
     pool = create_pool()
 
     try:
