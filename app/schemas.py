@@ -18,6 +18,20 @@ class BaseEvent(BaseModel):
     document_id: str = Field(min_length=1)
     revision: int = Field(gt=0, le=MAX_REVISION)
 
+    @field_validator("*")
+    @classmethod
+    def validate_database_strings(cls, value):
+        if isinstance(value, str):
+            if "\x00" in value:
+                raise ValueError("Invalid string value")
+
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                raise ValueError("Invalid string encoding") from None
+
+        return value
+
 
 class UpsertEvent(BaseEvent):
     operation: Literal["upsert"]

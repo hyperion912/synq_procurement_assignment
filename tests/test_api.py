@@ -1,3 +1,6 @@
+import pytest
+
+
 def auth_headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
@@ -354,3 +357,45 @@ def test_unsupported_question(api_client):
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["event_id", "document_id", "supplier", "excerpt"],
+)
+def test_reject_null_character(api_client, db_conn, field):
+    event = make_event()
+    event[field] = "CONFIDENTIAL\x00VALUE"
+
+    response = api_client.post(
+        "/events",
+        json=event,
+        headers=auth_headers("alder-feed"),
+    )
+
+    assert response.status_code == 422
+    assert "CONFIDENTIAL" not in response.text
+
+    assert db_conn.execute("SELECT COUNT(*) FROM events").fetchone() == (0,)
+
+    assert db_conn.execute(
+        "SELECT COUNT(*) FROM document_revisions").fetchone() == (0,)
+
+    assert db_conn.execute("SELECT COUNT(*) FROM documents").fetchone() == (0,)
+
+
+def test_event_conflict_is_sanitized(api_client, caplog):
+    submit_event(api_client, make_event())
+
+    conflicting = make_event()
+    conflicting["excerpt"] = "CONFIDENTIAL_SUPPLIER_AGREEMENT"
+
+    response = api_client.post(
+        "/events",
+        json=conflicting,
+        headers=auth_headers("alder-feed"),
+    )
+
+    assert response.status_code == 409
+    assert conflicting["excerpt"] not in response.text
+    assert conflicting["excerpt"] not in caplog.text
