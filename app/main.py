@@ -1,3 +1,11 @@
+from app.schemas import (
+    AnswerRequest,
+    AnswerResponse,
+)
+from app.answers import (
+    answer_question,
+    EvidenceValueError,
+)
 from contextlib import asynccontextmanager
 import logging
 
@@ -7,7 +15,7 @@ from fastapi.responses import JSONResponse
 import psycopg
 from psycopg_pool import PoolTimeout
 
-from app.auth import Identity, load_identities, require_feed
+from app.auth import Identity, load_identities, require_feed, require_reader
 from app.database import create_pool
 from app.ingestion import EventConflictError, RevisionConflictError, ingest_event
 from app.schemas import DocumentEvent, EventResponse
@@ -126,3 +134,43 @@ def receive_event(
         ) from None
 
     return EventResponse(status=status.value)
+
+
+@app.post("/answers", response_model=AnswerResponse)
+def receive_answer_request(
+    body: AnswerRequest,
+    request: Request,
+    identity: Identity = Depends(require_reader),
+) -> AnswerResponse:
+
+    pool = request.app.state.pool
+
+    try:
+        with pool.connection() as conn:
+            return answer_question(
+                conn,
+                identity,
+                body.supplier,
+            )
+
+    except PermissionError:
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden",
+        ) from None
+
+    except (psycopg.Error, PoolTimeout):
+        logger.error("Answer retrieval database failure")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Service temporarily unavailable",
+        ) from None
+
+    except EvidenceValueError:
+        logger.error("Unsupported payment value")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to evaluate evidence",
+        ) from None

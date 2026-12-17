@@ -1,3 +1,6 @@
+from app.auth import Identity, Role
+import app.main as main
+from fastapi.testclient import TestClient
 import os
 import subprocess
 import sys
@@ -58,3 +61,35 @@ def db_conn(test_database_url):
         )
 
         yield conn
+
+
+@pytest.fixture
+def api_client(db_conn, test_database_url, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        test_database_url,
+    )
+
+    identities = {
+        f"{company}-{role.value}": Identity(
+            name=f"{company}-{role.value}",
+            company_id=company,
+            role=role,
+        )
+        for company in ("alder", "birch")
+        for role in (
+            Role.FEED,
+            Role.OPERATIONS,
+            Role.FINANCE,
+        )
+    }
+
+    monkeypatch.setattr(
+        main,
+        "load_identities",
+        lambda: identities,
+    )
+
+    with TestClient(main.app) as client:
+        yield client
