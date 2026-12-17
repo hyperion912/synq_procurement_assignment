@@ -1,12 +1,19 @@
-import psycopg
-
 from contextlib import asynccontextmanager
+import logging
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+import psycopg
 from psycopg_pool import PoolTimeout
 
-from app.auth import load_identities
+from app.auth import Identity, load_identities, require_feed
 from app.database import create_pool
+from app.ingestion import EventConflictError, RevisionConflictError, ingest_event
+from app.schemas import DocumentEvent, EventResponse
+
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -30,6 +37,17 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={"detail": "Invalid request payload"},
+    )
 
 
 @app.get("/health")
@@ -68,3 +86,43 @@ def readiness(request: Request):
             status_code=503,
             detail="Service not ready",
         )
+
+
+@app.post("/events", response_model=EventResponse)
+def receive_event(
+    event: DocumentEvent,
+    request: Request,
+    identity: Identity = Depends(require_feed),
+) -> EventResponse:
+
+    pool = request.app.state.pool
+
+    try:
+        with pool.connection() as conn:
+            status = ingest_event(
+                conn,
+                identity.company_id,
+                event,
+            )
+
+    except EventConflictError:
+        raise HTTPException(
+            status_code=409,
+            detail="Event ID conflict",
+        ) from None
+
+    except RevisionConflictError:
+        raise HTTPException(
+            status_code=409,
+            detail="Document revision conflict",
+        ) from None
+
+    except (psycopg.Error, PoolTimeout):
+        logger.error("Event ingestion database failure")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Service temporarily unavailable",
+        ) from None
+
+    return EventResponse(status=status.value)

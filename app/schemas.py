@@ -32,3 +32,12 @@ DocumentEvent = Annotated[
     UpsertEvent | WithdrawEvent,
     Field(discriminator="operation"),
 ]
+
+
+class EventResponse(BaseModel):
+    status: Literal[
+        "applied",
+        "stale",
+        "retry",
+        "duplicate_revision",
+    ]
