@@ -6,7 +6,7 @@ Built as part of the Synq AI Forward Deployed Engineer assignment.
 
 ## Deployment
 
-- **API:** `https://YOUR-SERVICE.onrender.com`
+- **API:** `https://synq-procurement-assignment.onrender.com`
 - **API documentation:** `/docs`
 - **Health check:** `/health`
 - **Database readiness:** `/ready`
@@ -565,7 +565,7 @@ With the production fixture already loaded:
 ```bash
 uv run --env-file .env.production \
     python -m scripts.smoke \
-    --base-url https://YOUR-SERVICE.onrender.com
+    --base-url https://synq-procurement-assignment.onrender.com
 ```
 
 The smoke script verifies deployed application availability, database readiness, representative customer answers, tenant isolation, role-based visibility and authentication enforcement.
