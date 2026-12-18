@@ -29,8 +29,7 @@ def migrate() -> None:
                     applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
             """)
-        # TODO 2:
-        # Find all migration files in sorted order.
+
         for migration_file in migration_files:
             version = migration_file.name
 
